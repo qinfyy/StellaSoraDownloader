@@ -1,0 +1,146 @@
+# Server Selection Interface
+app_title=StellaSora Downloader
+select_server_title=StellaSora Downloader - Server Selection
+select_server_prompt=Select a server to download from:
+refresh_servers=Refresh Server List
+compare_servers=Compare Servers
+select_server=Select Server
+exit=Exit
+loading_servers=Loading server information...
+fetching_servers=Fetching server information...
+checking_server=Checking {server}...
+progress=Progress: {current}/{total} servers checked
+servers_found=Found {count} servers
+servers_loaded=Server information loaded successfully!
+server_error=Error: {error}
+no_server_selected=Please select a server.
+server_data_unavailable=Selected server data is not available.
+manifest_unavailable=Manifest data is not available for this server.
+
+# File Downloader Interface
+file_downloader_title=StellaSora Downloader - {server}
+server_label=Server: {server}
+total_files=Total Files: {count}
+total_size=Total Size: {size:.0f}MB
+select_all=Select All
+deselect_all=Deselect All
+download_selected=Download Selected
+download_all=Download All
+search=Search:
+files_count={filtered}/{total} files
+all_files={total} files
+
+# Download Progress Window
+download_progress=Download Progress
+overall_progress=Overall Progress:
+files_progress={current}/{total} files
+current_file=Current File:
+downloading=Downloading: {file}
+download_speed=Speed: {speed:.2f} MB/s
+download_log=Download Log
+starting_download=Starting download of {count} files to '{dir}'
+starting_file=[{current}/{total}] Starting: {file}
+completed_file=[{current}/{total}] Completed: {file}
+failed_file=[{current}/{total}] Failed: {file}
+file_error=[{current}/{total}] Error: {file} - {error}
+download_completed=Download completed!
+download_success=Download completed! {success}/{total} files downloaded successfully.
+file_download_error=Error downloading {file}: {error}
+
+# Update Summary Window
+update_summary=Update Summary - {server}
+server_info=Server Information
+size_change=Size: {old}KB → {new}KB ({diff:+d}KB)
+version_change=Version: {old} → {new}
+file_count_change=Files: {old} → {new} ({diff:+d})
+added_files=➕ Added Files
+removed_files=➖ Removed Files
+changed_files=🔄 Changed Files
+close=Close
+select_all_files=Select All
+deselect_all_files=Deselect All
+download_selected_files=Download Selected
+file_path=File Path
+size=Size
+hash=Hash
+change=Change
+total_summary=Total: {count} files, {size:.1f}KB
+
+# Server Comparison Window
+server_comparison=Server Comparison
+server_summary=Server Summary
+file_comparison=File Comparison
+search_files=Search:
+compare_against=Compare against:
+apply_reference=Apply Reference
+refresh_comparison=Refresh Comparison
+show_file_details=Show File Details
+reference_server=Reference Server
+server=Server
+status=Status
+consistent=✓ Consistent
+size_ok_hash_diff=⚠ Size OK, Hash Diff
+different=✗ Different
+same_as_reference=✓ Same as {server}
+diff_from_reference=✗ Diff from {server}
+not_in_reference=✗ Not in {server}
+
+# File Details Window
+file_details=File Details: {file}
+file_statistics=File Statistics
+servers_with_file=Servers with this file: {count}
+size_range=Size range: {min:.0f}KB - {max:.0f}KB
+average_size=Average size: {avg:.0f}KB
+size_consistency=Size consistency: {status}
+hash_consistency=Hash consistency: {status}
+total_variations=Total variations: {sizes} size(s), {hashes} hash(es)
+all_same=✓ All same
+hash_diff=⚠ Hash Diff
+size_diff=✗ Different
+copy_hash=Copy Hash
+file_hash_info=File Hash Information:
+hash_copied=Hash information copied to clipboard!
+
+# Message Boxes
+warning=Warning
+error=Error
+info=Info
+success=Success
+no_files_selected=Please select files to download.
+no_download_dir=Please select download directory.
+download_cancelled=Download cancelled.
+need_two_servers=Need at least 2 servers to compare.
+no_file_selected=Please select a file to view details.
+download_success_msg=Downloaded {count} files to {dir}
+
+# Console Messages
+fetching_server_info=Fetching server information...
+saving_request_data=Saving request data to server-specific size(KB) folders.
+checking_server=Checking {server}...
+select_server_prompt=Select a server:
+size_unknown=Size unknown
+total_download_size=Total download size: {bytes:,} bytes ({gb:.3f} GB)
+start_download_prompt=Start download? (y/n):
+download_cancelled_msg=Download cancelled.
+downloading_files=Downloading {count} files to '{dir}'...
+overall_progress=Overall progress
+all_downloads_completed=All downloads completed.
+program_cancelled=Program cancelled by user
+
+# Change Detection
+diff_summary=DIFF SUMMARY
+changes_detected=Changes detected:
+size_change_detail=Size: {old}KB → {new}KB ({diff:+d}KB)
+version_change_detail=Version: {old} → {new}
+file_change_detail=Files: {old} → {new} ({diff:+d})
+
+# General
+unknown=Unknown
+yes=Yes
+no=No
+cancel=Cancel
+confirm=Confirm
+loading=Loading...
+completed=Completed
+failed=Failed
+preparing=Preparing...

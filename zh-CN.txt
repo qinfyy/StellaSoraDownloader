@@ -1,0 +1,146 @@
+# 服务器选择界面
+app_title=星塔旅人下载器
+select_server_title=星塔旅人下载器 - 服务器选择
+select_server_prompt=选择要下载的服务器:
+refresh_servers=刷新服务器列表
+compare_servers=比较服务器
+select_server=选择服务器
+exit=退出
+loading_servers=正在加载服务器信息...
+fetching_servers=正在获取服务器信息...
+checking_server=正在检查 {server}...
+progress=进度: {current}/{total} 个服务器已检查
+servers_found=找到 {count} 个服务器
+servers_loaded=服务器信息加载成功!
+server_error=错误: {error}
+no_server_selected=请选择一个服务器。
+server_data_unavailable=所选服务器数据不可用。
+manifest_unavailable=此服务器的清单数据不可用。
+
+# 文件下载界面
+file_downloader_title=星塔旅人下载器 - {server}
+server_label=服务器: {server}
+total_files=总文件数: {count}
+total_size=总大小: {size:.0f}MB
+select_all=全选
+deselect_all=取消全选
+download_selected=下载选中文件
+download_all=下载全部
+search=搜索:
+files_count={filtered}/{total} 个文件
+all_files={total} 个文件
+
+# 下载进度窗口
+download_progress=下载进度
+overall_progress=总体进度:
+files_progress={current}/{total} 个文件
+current_file=当前文件:
+downloading=正在下载: {file}
+download_speed=速度: {speed:.2f} MB/s
+download_log=下载日志
+starting_download=开始下载 {count} 个文件到 '{dir}'
+starting_file=[{current}/{total}] 开始: {file}
+completed_file=[{current}/{total}] 完成: {file}
+failed_file=[{current}/{total}] 失败: {file}
+file_error=[{current}/{total}] 错误: {file} - {error}
+download_completed=下载完成!
+download_success=下载完成! {success}/{total} 个文件下载成功。
+file_download_error=下载 {file} 时出错: {error}
+
+# 更新摘要窗口
+update_summary=更新摘要 - {server}
+server_info=服务器信息
+size_change=容量: {old}KB → {new}KB ({diff:+d}KB)
+version_change=版本: {old} → {new}
+file_count_change=文件: {old}个 → {new}个 ({diff:+d}个)
+added_files=➕ 新增文件
+removed_files=➖ 删除文件
+changed_files=🔄 修改文件
+close=关闭
+select_all_files=全选
+deselect_all_files=取消全选
+download_selected_files=下载选中文件
+file_path=文件路径
+size=大小
+hash=哈希值
+change=变更
+total_summary=总计: {count} 个文件, {size:.1f}KB
+
+# 服务器比较窗口
+server_comparison=服务器比较
+server_summary=服务器摘要
+file_comparison=文件比较
+search_files=搜索:
+compare_against=比较基准:
+apply_reference=应用基准
+refresh_comparison=刷新比较
+show_file_details=显示文件详情
+reference_server=基准服务器
+server=服务器
+status=状态
+consistent=✓ 一致
+size_ok_hash_diff=⚠ 大小一致, 哈希不同
+different=✗ 不同
+same_as_reference=✓ 与 {server} 相同
+diff_from_reference=✗ 与 {server} 不同
+not_in_reference=✗ 不在 {server} 中
+
+# 文件详情窗口
+file_details=文件详情: {file}
+file_statistics=文件统计
+servers_with_file=包含此文件的服务器: {count}
+size_range=大小范围: {min:.0f}KB - {max:.0f}KB
+average_size=平均大小: {avg:.0f}KB
+size_consistency=大小一致性: {status}
+hash_consistency=哈希一致性: {status}
+total_variations=总变体数: {sizes} 种大小, {hashes} 种哈希
+all_same=✓ 全部相同
+hash_diff=⚠ 哈希不同
+size_diff=✗ 不同
+copy_hash=复制哈希
+file_hash_info=文件哈希信息:
+hash_copied=哈希信息已复制到剪贴板!
+
+# 消息框
+warning=警告
+error=错误
+info=信息
+success=成功
+no_files_selected=请选择要下载的文件。
+no_download_dir=请选择下载目录。
+download_cancelled=下载已取消。
+need_two_servers=需要至少2个服务器进行比较。
+no_file_selected=请选择要查看详情的文件。
+download_success_msg=已下载 {count} 个文件到 {dir}
+
+# 控制台消息
+fetching_server_info=正在获取服务器信息...
+saving_request_data=正在将请求数据保存到服务器特定的容量(KB)文件夹。
+checking_server=正在检查 {server}...
+select_server_prompt=选择服务器:
+size_unknown=大小未知
+total_download_size=总下载大小: {bytes:,} 字节 ({gb:.3f} GB)
+start_download_prompt=开始下载? (y/n):
+download_cancelled_msg=下载已取消。
+downloading_files=正在下载 {count} 个文件到 '{dir}'...
+overall_progress=总体进度
+all_downloads_completed=所有下载已完成。
+program_cancelled=用户取消程序
+
+# 变更检测
+diff_summary=变更摘要
+changes_detected=检测到变更:
+size_change_detail=容量: {old}KB → {new}KB ({diff:+d}KB)
+version_change_detail=版本: {old} → {new}
+file_change_detail=文件: {old}个 → {new}个 ({diff:+d}个)
+
+# 通用
+unknown=未知
+yes=是
+no=否
+cancel=取消
+confirm=确认
+loading=加载中...
+completed=完成
+failed=失败
+preparing=准备中...

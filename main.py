@@ -1,9 +1,9 @@
 import hashlib, json, time, requests, urllib3, os, concurrent.futures
 from tqdm import tqdm
-from datetime import datetime
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import threading
+from i18n import i18n, t, set_language, format_text
 
 urllib3.disable_warnings()
 
@@ -135,8 +135,8 @@ def compare_with_existing(server_name, new_cfg, new_cfg2, new_manifest, new_size
         new_file_count = len(new_manifest.get("file", []))
 
         # 버전 정보 수집
-        old_ver = old_cfg.get("data", {}).get("game_latest_version", "Unknown")
-        new_ver = new_cfg.get("data", {}).get("game_latest_version", "Unknown")
+        old_ver = old_cfg.get("data", {}).get("game_latest_version", t("unknown"))
+        new_ver = new_cfg.get("data", {}).get("game_latest_version", t("unknown"))
 
         return {
             "old_size_kb": latest_size_kb,
@@ -170,7 +170,7 @@ def get_server_info(server, date_folder=None):
         cfg = get_json(f"{server['api']}/api/launcher/game/config", headers)
 
         data = cfg.get("data", {})
-        ver = data.get("game_latest_version", "Unknown")
+        ver = data.get("game_latest_version", t("unknown"))
         path = data.get("game_latest_file_path", "")
 
         # manifest URL 가져오기
@@ -192,7 +192,7 @@ def get_server_info(server, date_folder=None):
                         pass
 
                 size_kb = total_size / 1024
-                filename = os.path.basename(path) if path else "Unknown"
+                filename = os.path.basename(path) if path else t("unknown")
                 file_basename = os.path.splitext(filename)[0]  # 확장자 제거
                 total_size_kb_int = int(total_size / 1024)  # KB로 변환 (정수)
 
@@ -212,21 +212,21 @@ def get_server_info(server, date_folder=None):
 
                 return f"{ver} - {filename} ({size_kb:.0f}KB)", cfg, cfg2, manifest, diff_info
 
-        filename = os.path.basename(path) if path else "Unknown"
-        return f"{ver} - {filename} (大小未知)", None, None, None, None
+        filename = os.path.basename(path) if path else t("unknown")
+        return f"{ver} - {filename} ({t('size_unknown')})", None, None, None, None
     except Exception as e:
-        return f"错误: {str(e)[:20]}...", None, None, None, None
+        return f"{t('error')}: {str(e)[:20]}...", None, None, None, None
 
 def select_server():
-    print("正在获取服务器信息...")
+    print(t("fetching_server_info"))
     server_info = {}
     server_data = {}
     diff_summary = []
 
-    print(f"[信息] 正在将请求数据保存到服务器特定的容量(KB)文件夹。")
+    print(f"[INFO] {t('saving_request_data')}")
 
     for k, v in SERVERS.items():
-        print(f"  正在检查 {v['name']}...")
+        print(format_text("checking_server", server=v['name']))
         info, cfg, cfg2, manifest, diff_info = get_server_info(v, True)  # 저장 활성화
         server_info[k] = info
         server_data[k] = {"cfg": cfg, "cfg2": cfg2, "manifest": manifest}
@@ -244,23 +244,23 @@ def select_server():
                 "file_changes": diff_info.get("file_changes", {})
             })
 
-    print("\n选择服务器:")
+    print(f"\n{t('select_server_prompt')}")
     for k, v in SERVERS.items():
-        info = server_info.get(k, "Unknown")
+        info = server_info.get(k, t("unknown"))
         print(f" {k}. {v['name']} - {info}")
 
     # diff 요약 출력
     if diff_summary:
-        print(f"\n[变更摘要] 检测到变更:")
+        print(f"\n[{t('diff_summary')}] {t('changes_detected')}")
         for diff in diff_summary:
             size_diff = diff["new_size"] - diff["old_size"]
             file_diff = diff["new_files"] - diff["old_files"]
             print(f"  {diff['server']}:")
-            print(f"    容量: {diff['old_size']}KB → {diff['new_size']}KB ({size_diff:+d}KB)")
-            print(f"    版本: {diff['old_version']} → {diff['new_version']}")
-            print(f"    文件: {diff['old_files']}个 → {diff['new_files']}个 ({file_diff:+d}个)")
+            print(format_text("size_change_detail", old=diff["old_size"], new=diff["new_size"], diff=size_diff))
+            print(format_text("version_change_detail", old=diff["old_version"], new=diff["new_version"]))
+            print(format_text("file_change_detail", old=diff["old_files"], new=diff["new_files"], diff=file_diff))
 
-    choice = input("\n输入服务器编号 (1-4, 默认=1): ").strip() or "1"
+    choice = input(f"\n{t('select_server_prompt')} (1-5, default=1): ").strip() or "1"
     selected_server = SERVERS.get(choice, SERVERS["1"])
     selected_data = server_data.get(choice)
 
@@ -297,16 +297,16 @@ def download_file(pkg_url, source, entry, out_dir):
                     pbar.update(len(chunk))
         return True
     except KeyboardInterrupt:
-        print("[信息] 用户取消下载")
+        print(f"[INFO] {t('download_cancelled_msg')}")
         return False
     except Exception as e:
-        print(f"[错误] {entry['path']}: {e}")
+        print(f"[ERROR] {entry['path']}: {e}")
         return False
 
 
 def main():
     server, server_data = select_server()
-    print(f"\n[信息] 已选择服务器: {server['name']}")
+    print(f"\n[INFO] {t('select_server_prompt')}: {server['name']}")
 
     # 저장된 데이터 재사용
     cfg = server_data["cfg"]
@@ -324,26 +324,26 @@ def main():
             size_num = int(size_str)
             total_size += size_num
         except (ValueError, TypeError):
-            print(f"[警告] 无效的大小值: {size_str} 对于文件: {file_entry.get('path', 'unknown')}")
+            print(f"[WARNING] Invalid size value: {size_str} for file: {file_entry.get('path', 'unknown')}")
 
-    print(f"[信息] 总下载大小: {total_size:,} 字节 ({total_size / (1024*1024*1024):.3f} GB)")
+    print(format_text("total_download_size", bytes=total_size, gb=total_size / (1024*1024*1024)))
 
     source = manifest["source"]
     out_dir = os.path.basename(source).lstrip("/")
 
-    confirm = input("\n开始下载? (y/n): ").strip().lower()
-    if confirm not in ['y', 'yes']:
-        print("[信息] 下载已取消。")
+    confirm = input(f"\n{t('start_download_prompt')}: ").strip().lower()
+    if confirm not in ['y', 'yes', t('yes').lower()]:
+        print(f"[INFO] {t('download_cancelled_msg')}")
         return
 
     os.makedirs(out_dir, exist_ok=True)
 
-    print(f"[信息] 正在下载 {len(manifest['file'])} 个文件到 '{out_dir}'...")
+    print(format_text("downloading_files", count=len(manifest['file']), dir=out_dir))
     with concurrent.futures.ThreadPoolExecutor(max_workers=8) as exe:
         list(tqdm(exe.map(lambda e: download_file(server["pkg"], source, e, out_dir), manifest["file"]),
-                  total=len(manifest["file"]), desc="总体进度"))
+                  total=len(manifest["file"]), desc=t("overall_progress")))
 
-    print("[信息] 所有下载已完成。")
+    print(f"[INFO] {t('all_downloads_completed')}")
 
 
 class FileDownloaderGUI:
@@ -355,7 +355,7 @@ class FileDownloaderGUI:
         self.selected_files = []
 
         self.root = tk.Tk()
-        self.root.title(f"星塔旅人 下载器 - {server['name']}")
+        self.root.title(format_text("file_downloader_title", server=server['name']))
         self.root.geometry("1000x700")
 
         self.setup_ui()
@@ -366,29 +366,37 @@ class FileDownloaderGUI:
         top_frame.pack(fill=tk.X, padx=10, pady=10)
 
         # 서버 정보
-        ttk.Label(top_frame, text=f"服务器: {self.server['name']}", font=("Arial", 12, "bold")).pack(anchor=tk.W)
+        ttk.Label(top_frame, text=format_text("server_label", server=self.server['name']), font=("Arial", 12, "bold")).pack(anchor=tk.W)
 
         # 파일 개수 및 총 용량
         total_files = len(self.manifest.get("file", []))
         total_size = sum(int(f.get("size", 0)) for f in self.manifest.get("file", []))
         total_size_mb = total_size / (1024 * 1024)
 
-        ttk.Label(top_frame, text=f"总文件数: {total_files} | 总大小: {total_size_mb:.0f}MB").pack(anchor=tk.W)
+        ttk.Label(top_frame, text=format_text("total_files", count=total_files), font=("Arial", 10)).pack(anchor=tk.W)
+        ttk.Label(top_frame, text=format_text("total_size", size=total_size_mb), font=("Arial", 10)).pack(anchor=tk.W)
 
         # 버튼 프레임
-        button_frame = ttk.Frame(top_frame)
-        button_frame.pack(fill=tk.X, pady=5)
+        self.button_frame = ttk.Frame(top_frame)
+        self.button_frame.pack(fill=tk.X, pady=5)
 
-        ttk.Button(button_frame, text="全选", command=self.select_all).pack(side=tk.LEFT, padx=5)
-        ttk.Button(button_frame, text="取消全选", command=self.deselect_all).pack(side=tk.LEFT, padx=5)
-        ttk.Button(button_frame, text="下载选中文件", command=self.download_selected).pack(side=tk.LEFT, padx=5)
-        ttk.Button(button_frame, text="下载全部", command=self.download_all).pack(side=tk.LEFT, padx=5)
+        self.select_all_btn = ttk.Button(self.button_frame, text=t("select_all"), command=self.select_all)
+        self.select_all_btn.pack(side=tk.LEFT, padx=5)
+
+        self.deselect_all_btn = ttk.Button(self.button_frame, text=t("deselect_all"), command=self.deselect_all)
+        self.deselect_all_btn.pack(side=tk.LEFT, padx=5)
+
+        self.download_selected_btn = ttk.Button(self.button_frame, text=t("download_selected"), command=self.download_selected)
+        self.download_selected_btn.pack(side=tk.LEFT, padx=5)
+
+        self.download_all_btn = ttk.Button(self.button_frame, text=t("download_all"), command=self.download_all)
+        self.download_all_btn.pack(side=tk.LEFT, padx=5)
 
         # 검색 프레임
         search_frame = ttk.Frame(top_frame)
         search_frame.pack(fill=tk.X, pady=5)
 
-        ttk.Label(search_frame, text="搜索:").pack(side=tk.LEFT)
+        ttk.Label(search_frame, text=t("search")).pack(side=tk.LEFT)
         self.search_var = tk.StringVar()
         search_entry = ttk.Entry(search_frame, textvariable=self.search_var)
         search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=5)
@@ -409,10 +417,10 @@ class FileDownloaderGUI:
         self.tree = ttk.Treeview(list_frame, columns=columns, show="headings", height=20)
 
         # 컬럼 설정
-        self.tree.heading("File", text="文件路径")
-        self.tree.heading("Size", text="大小")
-        self.tree.heading("Hash", text="哈希值")
-        self.tree.heading("Selected", text="选中")
+        self.tree.heading("File", text=t("file_path"))
+        self.tree.heading("Size", text=t("size"))
+        self.tree.heading("Hash", text=t("hash"))
+        self.tree.heading("Selected", text=t("status"))
 
         # 컬럼 크기를 내용에 맞게 자동 조정
         self.tree.column("File", width=400, minwidth=200)
@@ -437,6 +445,22 @@ class FileDownloaderGUI:
 
         # 파일 목록 로드
         self.load_files()
+
+    def refresh_ui_text(self):
+        """刷新界面文本"""
+        self.root.title(format_text("file_downloader_title", server=self.server['name']))
+
+        # 更新按钮文本
+        self.select_all_btn.config(text=t("select_all"))
+        self.deselect_all_btn.config(text=t("deselect_all"))
+        self.download_selected_btn.config(text=t("download_selected"))
+        self.download_all_btn.config(text=t("download_all"))
+
+        # 更新列标题
+        self.tree.heading("File", text=t("file_path"))
+        self.tree.heading("Size", text=t("size"))
+        self.tree.heading("Hash", text=t("hash"))
+        self.tree.heading("Selected", text=t("status"))
 
     def load_files(self):
         for file_entry in self.manifest.get("file", []):
@@ -477,9 +501,9 @@ class FileDownloaderGUI:
 
         # 검색 결과 표시
         if search_term:
-            self.search_result_label.config(text=f"{filtered_count}/{total_count} 个文件")
+            self.search_result_label.config(text=format_text("files_count", filtered=filtered_count, total=total_count))
         else:
-            self.search_result_label.config(text=f"{total_count} 个文件")
+            self.search_result_label.config(text=format_text("all_files", total=total_count))
 
     def on_search_key(self, event):
         """키보드 입력 이벤트 핸들러"""
@@ -566,11 +590,11 @@ class FileDownloaderGUI:
 
     def download_selected(self):
         if not self.selected_files:
-            messagebox.showwarning("警告", "请选择要下载的文件。")
+            messagebox.showwarning(t("warning"), t("no_files_selected"))
             return
 
         # 다운로드 폴더 선택
-        download_dir = filedialog.askdirectory(title="选择下载目录")
+        download_dir = filedialog.askdirectory(title=t("select_server_prompt"))
         if not download_dir:
             return
 
@@ -584,7 +608,7 @@ class FileDownloaderGUI:
 
     def download_all(self):
         # 다운로드 폴더 선택
-        download_dir = filedialog.askdirectory(title="选择下载目录")
+        download_dir = filedialog.askdirectory(title=t("select_server_prompt"))
         if not download_dir:
             return
 
@@ -594,7 +618,7 @@ class FileDownloaderGUI:
     def start_download(self, file_entries, download_dir):
         # 다운로드 진행 상황을 보여주는 새 창 생성
         self.download_window = tk.Toplevel(self.root)
-        self.download_window.title("下载进度")
+        self.download_window.title(t("download_progress"))
         self.download_window.geometry("600x400")
         self.download_window.resizable(False, False)
 
@@ -603,28 +627,28 @@ class FileDownloaderGUI:
         progress_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
 
         # 전체 진행률
-        ttk.Label(progress_frame, text="总体进度:", font=("Arial", 12, "bold")).pack(anchor=tk.W)
+        ttk.Label(progress_frame, text=t("overall_progress"), font=("Arial", 12, "bold")).pack(anchor=tk.W)
 
         self.overall_progress = ttk.Progressbar(progress_frame, length=500, mode='determinate')
         self.overall_progress.pack(fill=tk.X, pady=5)
 
-        self.overall_label = ttk.Label(progress_frame, text="0 / 0 个文件")
+        self.overall_label = ttk.Label(progress_frame, text=format_text("files_progress", current=0, total=0))
         self.overall_label.pack(anchor=tk.W)
 
         # 현재 다운로드 중인 파일
-        ttk.Label(progress_frame, text="当前文件:", font=("Arial", 10, "bold")).pack(anchor=tk.W, pady=(20, 5))
+        ttk.Label(progress_frame, text=t("current_file"), font=("Arial", 10, "bold")).pack(anchor=tk.W, pady=(20, 5))
 
-        self.current_file_label = ttk.Label(progress_frame, text="准备中...", wraplength=550)
+        self.current_file_label = ttk.Label(progress_frame, text=t("preparing"), wraplength=550)
         self.current_file_label.pack(anchor=tk.W)
 
         self.current_progress = ttk.Progressbar(progress_frame, length=500, mode='determinate')
         self.current_progress.pack(fill=tk.X, pady=5)
 
-        self.current_speed_label = ttk.Label(progress_frame, text="速度: 0 MB/s")
+        self.current_speed_label = ttk.Label(progress_frame, text=format_text("download_speed", speed=0))
         self.current_speed_label.pack(anchor=tk.W)
 
         # 로그 텍스트
-        ttk.Label(progress_frame, text="下载日志:", font=("Arial", 10, "bold")).pack(anchor=tk.W, pady=(20, 5))
+        ttk.Label(progress_frame, text=t("download_log"), font=("Arial", 10, "bold")).pack(anchor=tk.W, pady=(20, 5))
 
         log_frame = ttk.Frame(progress_frame)
         log_frame.pack(fill=tk.BOTH, expand=True)
@@ -640,7 +664,7 @@ class FileDownloaderGUI:
         self.download_files(file_entries, download_dir)
 
     def download_files(self, file_entries, download_dir):
-        self.log_message(f"开始下载 {len(file_entries)} 个文件到 '{download_dir}'")
+        self.log_message(format_text("starting_download", count=len(file_entries), dir=download_dir))
 
         # 전체 진행률 설정
         self.overall_progress['maximum'] = len(file_entries)
@@ -650,8 +674,8 @@ class FileDownloaderGUI:
 
         for i, file_entry in enumerate(file_entries):
             file_path = file_entry.get("path", "")
-            self.current_file_label.config(text=f"正在下载: {file_path}")
-            self.log_message(f"[{i+1}/{len(file_entries)}] 开始: {file_path}")
+            self.current_file_label.config(text=format_text("downloading", file=file_path))
+            self.log_message(format_text("starting_file", current=i+1, total=len(file_entries), file=file_path))
 
             try:
                 # 파일 다운로드
@@ -659,20 +683,20 @@ class FileDownloaderGUI:
 
                 if success:
                     completed_files += 1
-                    self.log_message(f"[{i+1}/{len(file_entries)}] 完成: {file_path}")
+                    self.log_message(format_text("completed_file", current=i+1, total=len(file_entries), file=file_path))
                 else:
-                    self.log_message(f"[{i+1}/{len(file_entries)}] 失败: {file_path}")
+                    self.log_message(format_text("failed_file", current=i+1, total=len(file_entries), file=file_path))
 
             except Exception as e:
-                self.log_message(f"[{i+1}/{len(file_entries)}] 错误: {file_path} - {str(e)}")
+                self.log_message(format_text("file_error", current=i+1, total=len(file_entries), file=file_path, error=str(e)))
 
             # 진행률 업데이트
             self.overall_progress['value'] = i + 1
-            self.overall_label.config(text=f"{i + 1} / {len(file_entries)} 个文件")
+            self.overall_label.config(text=format_text("files_progress", current=i+1, total=len(file_entries)))
             self.download_window.update()
 
-        self.log_message(f"下载完成! {completed_files}/{len(file_entries)} 个文件下载成功。")
-        self.current_file_label.config(text="下载完成!")
+        self.log_message(format_text("download_success", success=completed_files, total=len(file_entries)))
+        self.current_file_label.config(text=t("download_completed"))
 
     def download_single_file(self, file_entry, download_dir):
         url = self.server_pkg_url + self.source + file_entry["path"]
@@ -699,14 +723,14 @@ class FileDownloaderGUI:
                         if total_size:
                             self.current_progress['value'] = downloaded_size
                             speed_mb = (downloaded_size / (1024 * 1024)) / max(1, (time.time() - getattr(self, 'start_time', time.time())))
-                            self.current_speed_label.config(text=f"速度: {speed_mb:.2f} MB/s")
+                            self.current_speed_label.config(text=format_text("download_speed", speed=speed_mb))
 
                         self.download_window.update()
 
             return True
 
         except Exception as e:
-            self.log_message(f"下载 {file_entry['path']} 时出错: {str(e)}")
+            self.log_message(format_text("file_download_error", file=file_entry['path'], error=str(e)))
             return False
 
     def log_message(self, message):
@@ -723,20 +747,34 @@ class FileDownloaderGUI:
 class ServerSelectorGUI:
     def __init__(self):
         self.root = tk.Tk()
-        self.root.title("星塔旅人 下载器 - 服务器选择")
+        self.root.title(t("select_server_title"))
         self.root.geometry("600x500")
 
         self.server_data = {}
         self.reference_server = None  # 기준 서버 속성 초기화
+        self.current_status = "loading_servers"  # 初始状态
         self.setup_ui()
 
     def setup_ui(self):
+        # 语言选择框架
+        lang_frame = ttk.Frame(self.root)
+        lang_frame.pack(fill=tk.X, padx=10, pady=5)
+
+        ttk.Label(lang_frame, text=t("language")).pack(side=tk.LEFT)
+        self.lang_var = tk.StringVar(value=i18n.lang)
+        self.lang_combo = ttk.Combobox(lang_frame, textvariable=self.lang_var, values=["en-US", "zh-CN"], state="readonly")
+        self.lang_combo.pack(side=tk.LEFT, padx=5)
+        self.lang_combo.bind("<<ComboboxSelected>>", self.on_language_change)
+
         # 상단 프레임
         top_frame = ttk.Frame(self.root)
         top_frame.pack(fill=tk.X, padx=10, pady=10)
 
-        ttk.Label(top_frame, text="星塔旅人 下载器", font=("Arial", 16, "bold")).pack()
-        ttk.Label(top_frame, text="选择要下载的服务器:", font=("Arial", 12)).pack(pady=5)
+        self.title_label = ttk.Label(top_frame, text=t("app_title"), font=("Arial", 16, "bold"))
+        self.title_label.pack()
+
+        self.prompt_label = ttk.Label(top_frame, text=t("select_server_prompt"), font=("Arial", 12))
+        self.prompt_label.pack(pady=5)
 
         # 서버 목록 프레임
         server_frame = ttk.Frame(self.root)
@@ -757,17 +795,67 @@ class ServerSelectorGUI:
         button_frame = ttk.Frame(self.root)
         button_frame.pack(fill=tk.X, padx=10, pady=10)
 
-        ttk.Button(button_frame, text="刷新服务器列表", command=self.refresh_servers).pack(side=tk.LEFT, padx=5)
-        ttk.Button(button_frame, text="比较服务器", command=self.compare_servers).pack(side=tk.LEFT, padx=5)
-        ttk.Button(button_frame, text="选择服务器", command=self.select_server).pack(side=tk.LEFT, padx=5)
-        ttk.Button(button_frame, text="退出", command=self.root.quit).pack(side=tk.RIGHT, padx=5)
+        self.refresh_btn = ttk.Button(button_frame, text=t("refresh_servers"), command=self.refresh_servers)
+        self.refresh_btn.pack(side=tk.LEFT, padx=5)
+
+        self.compare_btn = ttk.Button(button_frame, text=t("compare_servers"), command=self.compare_servers)
+        self.compare_btn.pack(side=tk.LEFT, padx=5)
+
+        self.select_btn = ttk.Button(button_frame, text=t("select_server"), command=self.select_server)
+        self.select_btn.pack(side=tk.LEFT, padx=5)
+
+        self.exit_btn = ttk.Button(button_frame, text=t("exit"), command=self.root.quit)
+        self.exit_btn.pack(side=tk.RIGHT, padx=5)
 
         # 상태 표시
-        self.status_label = ttk.Label(self.root, text="正在加载服务器信息...", font=("Arial", 10))
+        self.status_label = ttk.Label(self.root, text=t("loading_servers"), font=("Arial", 10))
         self.status_label.pack(pady=5)
+
+        # 进度指示器标签（初始状态隐藏）
+        self.progress_label = ttk.Label(self.root, text="", font=("Arial", 10))
 
         # 서버 정보 로드
         self.refresh_servers()
+
+    def on_language_change(self, event):
+        lang = self.lang_var.get()
+        if set_language(lang):
+            self.refresh_ui_text()
+
+    def refresh_ui_text(self):
+        # 更新窗口标题
+        self.root.title(t("select_server_title"))
+
+        # 更新标签文本
+        self.title_label.config(text=t("app_title"))
+        self.prompt_label.config(text=t("select_server_prompt"))
+
+        # 根据当前状态更新状态标签
+        if self.current_status == "loading_servers":
+            self.status_label.config(text=t("loading_servers"))
+        elif self.current_status == "fetching_servers":
+            self.status_label.config(text=t("fetching_servers"))
+        elif self.current_status == "servers_found":
+            # servers_found 상태인 경우 서버 수 정보 유지
+            server_count = len(self.server_data)
+            self.status_label.config(text=format_text("servers_found", count=server_count))
+        else:
+            # 기본값
+            self.status_label.config(text=t("loading_servers"))
+
+        # 更新按钮文本
+        self.refresh_btn.config(text=t("refresh_servers"))
+        self.compare_btn.config(text=t("compare_servers"))
+        self.select_btn.config(text=t("select_server"))
+        self.exit_btn.config(text=t("exit"))
+
+        # 更新语言选择标签
+        for widget in self.root.winfo_children():
+            if isinstance(widget, ttk.Frame):
+                for child in widget.winfo_children():
+                    if isinstance(child, ttk.Label) and child.cget("text") in ["Language:", "语言:"]:
+                        child.config(text=t("language") + ":")
+                        break
 
     def refresh_servers(self):
         # 버튼 비활성화
@@ -777,12 +865,14 @@ class ServerSelectorGUI:
                     if isinstance(child, ttk.Button):
                         child.config(state='disabled')
 
-        self.status_label.config(text="正在获取服务器信息...")
-        self.root.update()
+        # 상태 업데이트
+        self.current_status = "fetching_servers"
+        self.status_label.config(text=t("fetching_servers"))
 
-        # 진행 상황 표시
-        self.progress_label = ttk.Label(self.root, text="", font=("Arial", 10))
+        # 진행 상황 표시 라벨 표시
         self.progress_label.pack(pady=2)
+
+        self.root.update()
 
         # 백그라운드에서 서버 정보 가져오기
         thread = threading.Thread(target=self.fetch_servers_background)
@@ -798,7 +888,8 @@ class ServerSelectorGUI:
         for i, (k, v) in enumerate(SERVERS.items()):
             try:
                 # 현재 서버 정보 업데이트
-                self.root.after(0, lambda s=v['name']: self.progress_label.config(text=f"正在检查 {s}..."))
+                self.root.after(0, lambda s=v['name']: self.progress_label.config(
+                    text=format_text("checking_server", server=s)))
 
                 info, cfg, cfg2, manifest, diff_info = get_server_info(v, True)
                 self.server_data[k] = {
@@ -821,8 +912,8 @@ class ServerSelectorGUI:
                         "old_files": diff_info["old_file_count"],
                         "new_files": diff_info["new_file_count"],
                         "file_changes": diff_info.get("file_changes", {}),
-                        "server_config": v,  # 서버 설정 정보 추가
-                        "manifest": manifest  # manifest 정보 추가
+                        "server_config": v,
+                        "manifest": manifest
                     }]
                     # 즉시 diff 창 표시
                     self.root.after(0, lambda summary=diff_summary: self.show_diff_summary(summary))
@@ -831,19 +922,23 @@ class ServerSelectorGUI:
                 self.root.after(0, lambda k=k, v=v, info=info: self.server_listbox.insert(tk.END, f"{k}. {v['name']} - {info}"))
 
             except Exception as e:
-                error_msg = f"{k}. {v['name']} - 错误: {str(e)[:30]}..."
+                error_msg = f"{k}. {v['name']} - {t('server_error').format(error=str(e)[:30])}"
                 self.root.after(0, lambda msg=error_msg: self.server_listbox.insert(tk.END, msg))
 
             # 진행률 업데이트
-            progress = f"进度: {i+1}/{total_servers} 个服务器已检查"
+            progress = format_text("progress", current=i+1, total=total_servers)
             self.root.after(0, lambda p=progress: self.progress_label.config(text=p))
 
         # 완료 후 UI 업데이트
         self.root.after(0, self.refresh_complete)
 
     def refresh_complete(self):
-        self.status_label.config(text=f"找到 {len(self.server_data)} 个服务器")
-        self.progress_label.config(text="服务器信息加载成功!")
+        # 진행 상황 라벨 숨기기
+        self.progress_label.pack_forget()
+
+        # 상태 업데이트
+        self.current_status = "servers_found"
+        self.status_label.config(text=format_text("servers_found", count=len(self.server_data)))
 
         # 버튼 다시 활성화
         for widget in self.root.winfo_children():
@@ -853,10 +948,9 @@ class ServerSelectorGUI:
                         child.config(state='normal')
 
     def show_diff_summary(self, diff_summary):
-        """diff 요약을 별도 창으로 표시"""
-        server_name = diff_summary[0]['server'] if diff_summary else "Unknown"
+        server_name = diff_summary[0]['server'] if diff_summary else t("unknown")
         diff_window = tk.Toplevel(self.root)
-        diff_window.title(f"更新摘要 - {server_name}")
+        diff_window.title(format_text("update_summary", server=server_name))
         diff_window.geometry("1000x700")
 
         # 서버 정보 저장 (다운로드용)
@@ -867,20 +961,18 @@ class ServerSelectorGUI:
         main_frame = ttk.Frame(diff_window)
         main_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
 
-        # 제목
-        ttk.Label(main_frame, text=f"🔄 {server_name} 更新摘要", font=("Arial", 14, "bold")).pack(pady=10)
+        ttk.Label(main_frame, text=f"🔄 {format_text('update_summary', server=server_name)}", font=("Arial", 14, "bold")).pack(pady=10)
 
-        # 서버 기본 정보
-        info_frame = ttk.LabelFrame(main_frame, text="服务器信息", padding=10)
+        info_frame = ttk.LabelFrame(main_frame, text=t("server_info"), padding=10)
         info_frame.pack(fill=tk.X, padx=5, pady=5)
 
-        diff = diff_summary[0]  # 단일 서버 정보
+        diff = diff_summary[0]
         size_diff = diff["new_size"] - diff["old_size"]
         file_diff = diff["new_files"] - diff["old_files"]
 
-        ttk.Label(info_frame, text=f"容量: {diff['old_size']:,}KB → {diff['new_size']:,}KB ({size_diff:+d}KB)", font=("Arial", 10)).pack(anchor=tk.W)
-        ttk.Label(info_frame, text=f"版本: {diff['old_version']} → {diff['new_version']}", font=("Arial", 10)).pack(anchor=tk.W)
-        ttk.Label(info_frame, text=f"文件: {diff['old_files']:,}个 → {diff['new_files']:,}个 ({file_diff:+d}个)", font=("Arial", 10)).pack(anchor=tk.W)
+        ttk.Label(info_frame, text=format_text("size_change", old=diff['old_size'], new=diff['new_size'], diff=size_diff), font=("Arial", 10)).pack(anchor=tk.W)
+        ttk.Label(info_frame, text=format_text("version_change", old=diff['old_version'], new=diff['new_version']), font=("Arial", 10)).pack(anchor=tk.W)
+        ttk.Label(info_frame, text=format_text("file_count_change", old=diff['old_files'], new=diff['new_files'], diff=file_diff), font=("Arial", 10)).pack(anchor=tk.W)
 
         # 파일 변경사항이 있으면 상세 표시
         if "file_changes" in diff and diff["file_changes"]:
@@ -888,18 +980,17 @@ class ServerSelectorGUI:
 
             # 추가된 파일들
             if file_changes["added"]:
-                self.create_file_list_frame(main_frame, "➕ 新增文件", file_changes["added"], "added")
+                self.create_file_list_frame(main_frame, t("added_files"), file_changes["added"], "added")
 
             # 삭제된 파일들
             if file_changes["removed"]:
-                self.create_file_list_frame(main_frame, "➖ 删除文件", file_changes["removed"], "removed")
+                self.create_file_list_frame(main_frame, t("removed_files"), file_changes["removed"], "removed")
 
             # 변경된 파일들
             if file_changes["changed"]:
-                self.create_file_list_frame(main_frame, "🔄 修改文件", file_changes["changed"], "changed")
+                self.create_file_list_frame(main_frame, t("changed_files"), file_changes["changed"], "changed")
 
-        # 닫기 버튼
-        ttk.Button(main_frame, text="关闭", command=diff_window.destroy).pack(pady=10)
+        ttk.Button(main_frame, text=t("close"), command=diff_window.destroy).pack(pady=10)
 
     def create_file_list_frame(self, parent, title, files, change_type):
         """파일 목록을 표시하는 프레임 생성"""
@@ -910,9 +1001,9 @@ class ServerSelectorGUI:
         button_frame = ttk.Frame(frame)
         button_frame.pack(fill=tk.X, pady=(0, 5))
 
-        ttk.Button(button_frame, text="全选", command=lambda: self.select_all_files(tree)).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(button_frame, text="取消全选", command=lambda: self.deselect_all_files(tree)).pack(side=tk.LEFT, padx=(0, 5))
-        ttk.Button(button_frame, text="下载选中文件", command=lambda: self.download_selected_files(tree, change_type)).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Button(button_frame, text=t("select_all_files"), command=lambda: self.select_all_files(tree)).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Button(button_frame, text=t("deselect_all_files"), command=lambda: self.deselect_all_files(tree)).pack(side=tk.LEFT, padx=(0, 5))
+        ttk.Button(button_frame, text=t("download_selected_files"), command=lambda: self.download_selected_files(tree, change_type)).pack(side=tk.LEFT, padx=(0, 5))
 
         # Treeview 생성
         columns = ("Select", "File", "Size", "Hash", "Change")
@@ -920,10 +1011,10 @@ class ServerSelectorGUI:
 
         # 컬럼 설정
         tree.heading("Select", text="☑")
-        tree.heading("File", text="文件路径")
-        tree.heading("Size", text="大小")
-        tree.heading("Hash", text="哈希值")
-        tree.heading("Change", text="变更")
+        tree.heading("File", text=t("file_path"))
+        tree.heading("Size", text=t("size"))
+        tree.heading("Hash", text=t("hash"))
+        tree.heading("Change", text=t("change"))
 
         tree.column("Select", width=50, anchor=tk.CENTER)
         tree.column("File", width=300, anchor=tk.W)
@@ -982,13 +1073,13 @@ class ServerSelectorGUI:
             total_count = len(files)
             if change_type == "added":
                 total_size = sum(f["size"] for f in files)
-                summary_text = f"总计: {total_count} 个文件, {total_size/1024:.1f}KB"
+                summary_text = format_text("total_summary", count=total_count, size=total_size/1024)
             elif change_type == "removed":
                 total_size = sum(f["size"] for f in files)
-                summary_text = f"总计: {total_count} 个文件, {total_size/1024:.1f}KB"
+                summary_text = format_text("total_summary", count=total_count, size=total_size/1024)
             elif change_type == "changed":
                 total_size_diff = sum(f["new_size"] - f["old_size"] for f in files)
-                summary_text = f"总计: {total_count} 个文件, {total_size_diff/1024:+.1f}KB"
+                summary_text = format_text("total_summary", count=total_count, size=total_size_diff/1024)
 
             ttk.Label(frame, text=summary_text, font=("Arial", 9, "italic")).pack(pady=2)
 
@@ -1029,11 +1120,11 @@ class ServerSelectorGUI:
                 selected_files.append(file_path)
 
         if not selected_files:
-            messagebox.showwarning("警告", "没有选择要下载的文件。")
+            messagebox.showwarning(t("warning"), t("no_files_selected"))
             return
 
         # 다운로드 디렉토리 선택
-        download_dir = filedialog.askdirectory(title="选择下载目录")
+        download_dir = filedialog.askdirectory(title=t("select_server_prompt"))
         if not download_dir:
             return
 
@@ -1049,7 +1140,7 @@ class ServerSelectorGUI:
         """파일 다운로드 시작"""
         # 다운로드 진행 창 생성
         progress_window = tk.Toplevel(self.root)
-        progress_window.title(f"下载 {change_type} 文件")
+        progress_window.title(t("download_progress"))
         progress_window.geometry("600x400")
         progress_window.grab_set()  # 모달 창으로 설정
 
@@ -1057,8 +1148,7 @@ class ServerSelectorGUI:
         main_frame = ttk.Frame(progress_window)
         main_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
 
-        # 제목
-        ttk.Label(main_frame, text=f"正在下载 {len(selected_files)} 个文件", font=("Arial", 12, "bold")).pack(pady=10)
+        ttk.Label(main_frame, text=format_text("starting_download", count=len(selected_files), dir=download_dir), font=("Arial", 12, "bold")).pack(pady=10)
 
         # 진행률 표시
         progress_var = tk.DoubleVar()
@@ -1066,7 +1156,7 @@ class ServerSelectorGUI:
         progress_bar.pack(fill=tk.X, pady=5)
 
         # 상태 라벨
-        status_label = ttk.Label(main_frame, text="准备下载...", font=("Arial", 10))
+        status_label = ttk.Label(main_frame, text=t("preparing"), font=("Arial", 10))
         status_label.pack(pady=5)
 
         # 파일 목록 표시
@@ -1081,7 +1171,7 @@ class ServerSelectorGUI:
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
 
         # 취소 버튼
-        cancel_button = ttk.Button(main_frame, text="取消", command=progress_window.destroy)
+        cancel_button = ttk.Button(main_frame, text=t("cancel"), command=progress_window.destroy)
         cancel_button.pack(pady=10)
 
         # 백그라운드에서 다운로드 실행
@@ -1111,39 +1201,39 @@ class ServerSelectorGUI:
                     continue
 
                 # 상태 업데이트
-                self.root.after(0, lambda f=file_path: status_label.config(text=f"正在下载: {f}"))
-                self.root.after(0, lambda f=file_path: file_listbox.insert(tk.END, f"正在下载: {f}"))
+                self.root.after(0, lambda f=file_path: status_label.config(text=format_text("downloading", file=f)))
+                self.root.after(0, lambda f=file_path: file_listbox.insert(tk.END, format_text("downloading", file=f)))
 
                 # 기존 download_file 함수 사용
                 success = download_file(pkg_url, source, file_entry, download_dir)
 
                 if success:
                     # 성공 표시
-                    self.root.after(0, lambda f=file_path: file_listbox.insert(tk.END, f"✓ 完成: {f}"))
+                    self.root.after(0, lambda f=file_path: file_listbox.insert(tk.END, f"✓ {t('completed')}: {f}"))
                 else:
                     # 실패 표시
-                    self.root.after(0, lambda f=file_path: file_listbox.insert(tk.END, f"✗ 失败: {f}"))
+                    self.root.after(0, lambda f=file_path: file_listbox.insert(tk.END, f"✗ {t('failed')}: {f}"))
 
                 # 진행률 업데이트
                 progress = (i + 1) / total_files * 100
                 self.root.after(0, lambda p=progress: progress_var.set(p))
 
             # 완료 메시지
-            self.root.after(0, lambda: status_label.config(text="下载完成!"))
-            self.root.after(0, lambda: messagebox.showinfo("成功", f"已下载 {total_files} 个文件到 {download_dir}"))
+            self.root.after(0, lambda: status_label.config(text=t("download_completed")))
+            self.root.after(0, lambda: messagebox.showinfo(t("success"), format_text("download_success_msg", count=total_files, dir=download_dir)))
 
         except Exception as e:
-            self.root.after(0, lambda: status_label.config(text=f"错误: {str(e)}"))
-            self.root.after(0, lambda: messagebox.showerror("错误", f"下载失败: {str(e)}"))
+            self.root.after(0, lambda: status_label.config(text=t("error").format(error=str(e))))
+            self.root.after(0, lambda: messagebox.showerror(t("error"), format_text("download_failed", error=str(e))))
 
     def compare_servers(self):
         if len(self.server_data) < 2:
-            messagebox.showwarning("警告", "需要至少2个服务器进行比较。")
+            messagebox.showwarning(t("warning"), t("need_two_servers"))
             return
 
         # 서버 비교 창 생성
         compare_window = tk.Toplevel(self.root)
-        compare_window.title("服务器比较")
+        compare_window.title(t("server_comparison"))
         compare_window.geometry("1200x700")
 
         # 메인 프레임
@@ -1151,10 +1241,10 @@ class ServerSelectorGUI:
         main_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
 
         # 제목
-        ttk.Label(main_frame, text="服务器比较", font=("Arial", 16, "bold")).pack(pady=10)
+        ttk.Label(main_frame, text=t("server_comparison"), font=("Arial", 16, "bold")).pack(pady=10)
 
         # 서버 정보 요약
-        summary_frame = ttk.LabelFrame(main_frame, text="服务器摘要", padding=10)
+        summary_frame = ttk.LabelFrame(main_frame, text=t("server_summary"), padding=10)
         summary_frame.pack(fill=tk.X, pady=5)
 
         # 서버별 요약 정보 표시
@@ -1171,14 +1261,14 @@ class ServerSelectorGUI:
         summary_text.config(state=tk.DISABLED)
 
         # 파일 비교 프레임
-        compare_frame = ttk.LabelFrame(main_frame, text="文件比较", padding=10)
+        compare_frame = ttk.LabelFrame(main_frame, text=t("file_comparison"), padding=10)
         compare_frame.pack(fill=tk.BOTH, expand=True, pady=5)
 
         # 검색 프레임
         search_frame = ttk.Frame(compare_frame)
         search_frame.pack(fill=tk.X, pady=(0, 5))
 
-        ttk.Label(search_frame, text="搜索:").pack(side=tk.LEFT)
+        ttk.Label(search_frame, text=t("search")).pack(side=tk.LEFT)
         self.compare_search_var = tk.StringVar()
         compare_search_entry = ttk.Entry(search_frame, textvariable=self.compare_search_var)
         compare_search_entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=5)
@@ -1194,11 +1284,10 @@ class ServerSelectorGUI:
         columns = ("File", "Size", "Hash", "Status")
         self.compare_tree = ttk.Treeview(compare_frame, columns=columns, show="headings", height=15)
 
-        # 컬럼 설정
-        self.compare_tree.heading("File", text="文件路径")
-        self.compare_tree.heading("Size", text="大小")
-        self.compare_tree.heading("Hash", text="哈希值")
-        self.compare_tree.heading("Status", text="状态")
+        self.compare_tree.heading("File", text=t("file_path"))
+        self.compare_tree.heading("Size", text=t("size"))
+        self.compare_tree.heading("Hash", text=t("hash"))
+        self.compare_tree.heading("Status", text=t("status"))
 
         # 컬럼 크기를 내용에 맞게 자동 조정
         self.compare_tree.column("File", width=350, minwidth=250)
@@ -1220,10 +1309,10 @@ class ServerSelectorGUI:
         self.compare_tree.bind("<Double-1>", self.show_file_details)
 
         # 기준 서버 선택 프레임
-        reference_frame = ttk.LabelFrame(main_frame, text="基准服务器", padding=10)
+        reference_frame = ttk.LabelFrame(main_frame, text=t("reference_server"), padding=10)
         reference_frame.pack(fill=tk.X, pady=5)
 
-        ttk.Label(reference_frame, text="比较基准:").pack(side=tk.LEFT, padx=5)
+        ttk.Label(reference_frame, text=t("compare_against")).pack(side=tk.LEFT, padx=5)
 
         self.reference_var = tk.StringVar()
         self.reference_combo = ttk.Combobox(reference_frame, textvariable=self.reference_var, state="readonly")
@@ -1240,15 +1329,15 @@ class ServerSelectorGUI:
 
         self.reference_combo.pack(side=tk.LEFT, padx=5)
 
-        ttk.Button(reference_frame, text="应用基准", command=self.apply_reference).pack(side=tk.LEFT, padx=5)
+        ttk.Button(reference_frame, text=t("apply_reference"), command=self.apply_reference).pack(side=tk.LEFT, padx=5)
 
         # 하단 버튼
         button_frame = ttk.Frame(main_frame)
         button_frame.pack(fill=tk.X, pady=10)
 
-        ttk.Button(button_frame, text="刷新比较", command=lambda: self.load_file_comparison()).pack(side=tk.LEFT, padx=5)
-        ttk.Button(button_frame, text="显示文件详情", command=self.show_file_details).pack(side=tk.LEFT, padx=5)
-        ttk.Button(button_frame, text="关闭", command=compare_window.destroy).pack(side=tk.RIGHT, padx=5)
+        ttk.Button(button_frame, text=t("refresh_comparison"), command=lambda: self.load_file_comparison()).pack(side=tk.LEFT, padx=5)
+        ttk.Button(button_frame, text=t("show_file_details"), command=self.show_file_details).pack(side=tk.LEFT, padx=5)
+        ttk.Button(button_frame, text=t("close"), command=compare_window.destroy).pack(side=tk.RIGHT, padx=5)
 
         self.reference_server = None  # 기준 서버 저장
 
@@ -1265,7 +1354,7 @@ class ServerSelectorGUI:
         self.load_file_comparison()
 
     def generate_server_summary(self):
-        summary = "服务器比较摘要:\n\n"
+        summary = f"{t('server_comparison')}:\n\n"
 
         for k, data in self.server_data.items():
             server = data["server"]
@@ -1276,9 +1365,9 @@ class ServerSelectorGUI:
                 total_size = sum(int(f.get("size", 0)) for f in manifest.get("file", []))
                 total_size_kb = total_size / 1024
 
-                summary += f"• {server['name']}: {total_files} 个文件, {total_size_kb:.0f}KB\n"
+                summary += f"• {server['name']}: {total_files} {t('files_count').split('/')[1].split(' ')[1]}, {total_size_kb:.0f}KB\n"
             else:
-                summary += f"• {server['name']}: 无可用数据\n"
+                summary += f"• {server['name']}: {t('manifest_unavailable')}\n"
 
         return summary
 
@@ -1346,19 +1435,16 @@ class ServerSelectorGUI:
                     hash_consistent = all(data['hash'] == ref_hash for data in server_data.values())
 
                     if size_consistent and hash_consistent:
-                        status = f"✓ 与 {ref_server_name} 相同"
-                        status_color = "green"
+                        status = format_text("same_as_reference", server=ref_server_name)
                     else:
-                        status = f"✗ 与 {ref_server_name} 不同"
-                        status_color = "red"
+                        status = format_text("diff_from_reference", server=ref_server_name)
 
                     # 기준 서버의 크기와 해시 사용
                     size_kb = ref_size / 1024
                     display_hash = ref_hash
                 else:
                     # 기준 서버에 해당 파일이 없는 경우
-                    status = f"✗ 不在 {ref_server_name} 中"
-                    status_color = "red"
+                    status = format_text("not_in_reference", server=ref_server_name)
                     size_kb = 0
                     display_hash = "N/A"
 
@@ -1371,14 +1457,11 @@ class ServerSelectorGUI:
                 hash_consistent = len(set(hashes)) == 1
 
                 if size_consistent and hash_consistent:
-                    status = "✓ 一致"
-                    status_color = "green"
+                    status = t("consistent")
                 elif size_consistent:
-                    status = "⚠ 大小一致, 哈希不同"
-                    status_color = "orange"
+                    status = t("size_ok_hash_diff")
                 else:
-                    status = "✗ 不同"
-                    status_color = "red"
+                    status = t("different")
 
                 # 평균 크기 계산
                 avg_size = sum(sizes) / len(sizes)
@@ -1388,7 +1471,7 @@ class ServerSelectorGUI:
                 display_hash = list(server_data.values())[0]['hash']
 
             # 트리뷰에 추가
-            item = self.compare_tree.insert("", tk.END, values=(
+            self.compare_tree.insert("", tk.END, values=(
                 file_path,
                 f"{size_kb:.0f}KB",
                 display_hash,
@@ -1399,9 +1482,9 @@ class ServerSelectorGUI:
 
         # 검색 결과 표시
         if search_term:
-            self.compare_search_result_label.config(text=f"{filtered_count}/{total_count} 个文件")
+            self.compare_search_result_label.config(text=format_text("files_count", filtered=filtered_count, total=total_count))
         else:
-            self.compare_search_result_label.config(text=f"{total_count} 个文件")
+            self.compare_search_result_label.config(text=format_text("all_files", total=total_count))
 
     def load_file_comparison(self):
         """파일 비교 데이터 로드"""
@@ -1509,7 +1592,7 @@ class ServerSelectorGUI:
     def show_file_details(self, event=None):
         selection = self.compare_tree.selection()
         if not selection:
-            messagebox.showwarning("警告", "请选择要查看详情的文件。")
+            messagebox.showwarning(t("warning"), t("no_file_selected"))
             return
 
         # 선택된 파일 정보 가져오기
@@ -1518,25 +1601,23 @@ class ServerSelectorGUI:
 
         # 파일 상세 정보 창 생성
         detail_window = tk.Toplevel(self.root)
-        detail_window.title(f"文件详情: {os.path.basename(file_path)}")
+        detail_window.title(format_text("file_details", file=os.path.basename(file_path)))
         detail_window.geometry("800x700")
 
         # 메인 프레임
         main_frame = ttk.Frame(detail_window)
         main_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
 
-        # 제목
-        ttk.Label(main_frame, text=f"文件详情: {file_path}", font=("Arial", 14, "bold")).pack(pady=10)
+        ttk.Label(main_frame, text=format_text("file_details", file=file_path), font=("Arial", 14, "bold")).pack(pady=10)
 
         # 서버별 파일 정보 테이블
         columns = ("Server", "Size", "Hash", "Status")
         detail_tree = ttk.Treeview(main_frame, columns=columns, show="headings", height=10)
 
-        # 컬럼 설정
-        detail_tree.heading("Server", text="服务器")
-        detail_tree.heading("Size", text="大小")
-        detail_tree.heading("Hash", text="哈希值")
-        detail_tree.heading("Status", text="状态")
+        detail_tree.heading("Server", text=t("server"))
+        detail_tree.heading("Size", text=t("size"))
+        detail_tree.heading("Hash", text=t("hash"))
+        detail_tree.heading("Status", text=t("status"))
 
         # 컬럼 크기를 내용에 맞게 자동 조정
         detail_tree.column("Server", width=80, minwidth=80)
@@ -1584,11 +1665,11 @@ class ServerSelectorGUI:
 
             # 상태 결정
             if len(set(sizes)) == 1 and len(set(hashes)) == 1:
-                status = "✓ 一致"
+                status = t("consistent")
             elif len(set(sizes)) == 1:
-                status = "⚠ 哈希不同"
+                status = t("hash_diff")
             else:
-                status = "✗ 不同"
+                status = t("different")
 
             detail_tree.insert("", tk.END, values=(
                 server_name,
@@ -1598,7 +1679,7 @@ class ServerSelectorGUI:
             ))
 
         # 통계 정보 프레임
-        stats_frame = ttk.LabelFrame(main_frame, text="文件统计", padding=10)
+        stats_frame = ttk.LabelFrame(main_frame, text=t("file_statistics"), padding=10)
         stats_frame.pack(fill=tk.BOTH, expand=True, pady=10)
 
         # 통계 계산
@@ -1615,13 +1696,13 @@ class ServerSelectorGUI:
             hash_consistent = len(set(hashes)) == 1
 
             stats_text = f"""
-文件统计:
-• 包含此文件的服务器: {len(file_info)}
-• 大小范围: {min_size_kb:.0f}KB - {max_size_kb:.0f}KB
-• 平均大小: {avg_size_kb:.0f}KB
-• 大小一致性: {'✓ 全部相同' if size_consistent else '✗ 不同'}
-• 哈希一致性: {'✓ 全部相同' if hash_consistent else '✗ 不同'}
-• 总变体数: {len(set(sizes))} 种大小, {len(set(hashes))} 种哈希
+{t('file_statistics')}:
+• {format_text('servers_with_file', count=len(file_info))}
+• {format_text('size_range', min=min_size_kb, max=max_size_kb)}
+• {format_text('average_size', avg=avg_size_kb)}
+• {format_text('size_consistency', status=t('all_same') if size_consistent else t('size_diff'))}
+• {format_text('hash_consistency', status=t('all_same') if hash_consistent else t('hash_diff'))}
+• {format_text('total_variations', sizes=len(set(sizes)), hashes=len(set(hashes)))}
             """
 
             stats_label = ttk.Label(stats_frame, text=stats_text.strip(), font=("Arial", 10), wraplength=500)
@@ -1631,28 +1712,28 @@ class ServerSelectorGUI:
         button_frame = ttk.Frame(main_frame)
         button_frame.pack(fill=tk.X, pady=10)
 
-        ttk.Button(button_frame, text="复制哈希", command=lambda: self.copy_to_clipboard(file_info)).pack(side=tk.LEFT, padx=5)
-        ttk.Button(button_frame, text="关闭", command=detail_window.destroy).pack(side=tk.RIGHT, padx=5)
+        ttk.Button(button_frame, text=t("copy_hash"), command=lambda: self.copy_to_clipboard(file_info)).pack(side=tk.LEFT, padx=5)
+        ttk.Button(button_frame, text=t("close"), command=detail_window.destroy).pack(side=tk.RIGHT, padx=5)
 
     def copy_to_clipboard(self, file_info):
         # 해시 정보를 클립보드에 복사
-        hash_text = "文件哈希信息:\n\n"
+        hash_text = f"{t('file_hash_info')}\n\n"
         for server_name, info in file_info.items():
             hash_text += f"{server_name}: {info['hash']}\n"
 
         self.root.clipboard_clear()
         self.root.clipboard_append(hash_text)
-        messagebox.showinfo("信息", "哈希信息已复制到剪贴板!")
+        messagebox.showinfo(t("info"), t("hash_copied"))
 
     def select_server(self, event=None):
         selection = self.server_listbox.curselection()
         if not selection:
-            messagebox.showwarning("警告", "请选择一个服务器。")
+            messagebox.showwarning(t("warning"), t("no_server_selected"))
             return
 
         server_key = str(selection[0] + 1)  # 1-based index
         if server_key not in self.server_data:
-            messagebox.showerror("错误", "所选服务器数据不可用。")
+            messagebox.showerror(t("error"), t("server_data_unavailable"))
             return
 
         server_info = self.server_data[server_key]
@@ -1660,7 +1741,7 @@ class ServerSelectorGUI:
         manifest = server_info["manifest"]
 
         if not manifest:
-            messagebox.showerror("错误", "此服务器的清单数据不可用。")
+            messagebox.showerror(t("error"), t("manifest_unavailable"))
             return
 
         # 파일 다운로더 GUI 열기 (서버 목록 창은 유지)
@@ -1682,4 +1763,4 @@ if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        print("[信息] 用户取消程序")
+        print(f"[INFO] {t('program_cancelled')}")
