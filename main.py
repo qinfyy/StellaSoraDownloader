@@ -660,43 +660,53 @@ class FileDownloaderGUI:
         self.log_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         log_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
 
-        # 다운로드 시작
-        self.download_files(file_entries, download_dir)
+        # 保存下载参数并在后台线程中启动下载
+        self.download_file_entries = file_entries
+        self.download_dir = download_dir
+        self.download_thread = threading.Thread(target=self._download_worker, daemon=True)
+        self.download_thread.start()
+
+    def _download_worker(self):
+        """后台下载工作线程"""
+        try:
+            self.download_files(self.download_file_entries, self.download_dir)
+        except Exception as e:
+            self.root.after(0, lambda: self.log_message(format_text("download_failed", error=str(e))))
+            self.root.after(0, lambda: messagebox.showerror(t("error"), format_text("download_failed", error=str(e))))
 
     def download_files(self, file_entries, download_dir):
         self.log_message(format_text("starting_download", count=len(file_entries), dir=download_dir))
 
-        # 전체 진행률 설정
-        self.overall_progress['maximum'] = len(file_entries)
-        self.overall_progress['value'] = 0
+        # 在主线程中更新UI控件属性
+        self.root.after(0, lambda: self.overall_progress.configure(maximum=len(file_entries)))
+        self.root.after(0, lambda: self.overall_progress.configure(value=0))
 
         completed_files = 0
 
         for i, file_entry in enumerate(file_entries):
             file_path = file_entry.get("path", "")
-            self.current_file_label.config(text=format_text("downloading", file=file_path))
-            self.log_message(format_text("starting_file", current=i+1, total=len(file_entries), file=file_path))
+            self.root.after(0, lambda f=file_path: self.current_file_label.config(text=format_text("downloading", file=f)))
+            self.root.after(0, lambda f=file_path, idx=i+1, total=len(file_entries): self.log_message(format_text("starting_file", current=idx, total=total, file=f)))
 
             try:
-                # 파일 다운로드
+                # 在线程中调用下载函数（该函数内部会通过after更新UI）
                 success = self.download_single_file(file_entry, download_dir)
 
                 if success:
                     completed_files += 1
-                    self.log_message(format_text("completed_file", current=i+1, total=len(file_entries), file=file_path))
+                    self.root.after(0, lambda f=file_path, idx=i+1, total=len(file_entries): self.log_message(format_text("completed_file", current=idx, total=total, file=f)))
                 else:
-                    self.log_message(format_text("failed_file", current=i+1, total=len(file_entries), file=file_path))
+                    self.root.after(0, lambda f=file_path, idx=i+1, total=len(file_entries): self.log_message(format_text("failed_file", current=idx, total=total, file=f)))
 
             except Exception as e:
-                self.log_message(format_text("file_error", current=i+1, total=len(file_entries), file=file_path, error=str(e)))
+                self.root.after(0, lambda f=file_path, idx=i+1, total=len(file_entries), err=str(e): self.log_message(format_text("file_error", current=idx, total=total, file=f, error=err)))
 
-            # 진행률 업데이트
-            self.overall_progress['value'] = i + 1
-            self.overall_label.config(text=format_text("files_progress", current=i+1, total=len(file_entries)))
-            self.download_window.update()
+            # 更新整体进度
+            self.root.after(0, lambda val=i+1: self.overall_progress.configure(value=val))
+            self.root.after(0, lambda cur=i+1, total=len(file_entries): self.overall_label.config(text=format_text("files_progress", current=cur, total=total)))
 
-        self.log_message(format_text("download_success", success=completed_files, total=len(file_entries)))
-        self.current_file_label.config(text=t("download_completed"))
+        self.root.after(0, lambda: self.log_message(format_text("download_success", success=completed_files, total=len(file_entries))))
+        self.root.after(0, lambda: self.current_file_label.config(text=t("download_completed")))
 
     def download_single_file(self, file_entry, download_dir):
         url = self.server_pkg_url + self.source + file_entry["path"]
@@ -710,35 +720,45 @@ class FileDownloaderGUI:
             total_size = int(file_entry.get("size", 0)) or None
             downloaded_size = 0
 
-            self.current_progress['maximum'] = total_size or 100
-            self.current_progress['value'] = 0
+            # 在主线程中设置进度条最大值
+            if total_size:
+                self.root.after(0, lambda: self.current_progress.configure(maximum=total_size))
+            else:
+                self.root.after(0, lambda: self.current_progress.configure(maximum=100))
 
+            self.root.after(0, lambda: self.current_progress.configure(value=0))
+
+            start_time = time.time()
             with open(local_path, "wb") as f:
                 for chunk in r.iter_content(8192):
                     if chunk:
                         f.write(chunk)
                         downloaded_size += len(chunk)
 
-                        # 현재 파일 진행률 업데이트
+                        # 更新当前文件进度和速度（使用after）
                         if total_size:
-                            self.current_progress['value'] = downloaded_size
-                            speed_mb = (downloaded_size / (1024 * 1024)) / max(1, (time.time() - getattr(self, 'start_time', time.time())))
-                            self.current_speed_label.config(text=format_text("download_speed", speed=speed_mb))
-
-                        self.download_window.update()
+                            def update_progress():
+                                self.current_progress['value'] = downloaded_size
+                                elapsed = time.time() - start_time
+                                speed_mb = (downloaded_size / (1024 * 1024)) / max(1, elapsed)
+                                self.current_speed_label.config(text=format_text("download_speed", speed=speed_mb))
+                            self.root.after(0, update_progress)
 
             return True
 
         except Exception as e:
-            self.log_message(format_text("file_download_error", file=file_entry['path'], error=str(e)))
+            self.root.after(0, lambda: self.log_message(format_text("file_download_error", file=file_entry['path'], error=str(e))))
             return False
 
     def log_message(self, message):
         timestamp = time.strftime("%H:%M:%S")
         log_entry = f"[{timestamp}] {message}\n"
+        # 由于log_message可能被后台线程调用，必须通过after执行UI操作
+        self.root.after(0, lambda: self._append_log(log_entry))
+
+    def _append_log(self, log_entry):
         self.log_text.insert(tk.END, log_entry)
         self.log_text.see(tk.END)
-        self.download_window.update()
 
     def run(self):
         self.root.mainloop()
@@ -1764,3 +1784,4 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         print(f"[INFO] {t('program_cancelled')}")
+        
