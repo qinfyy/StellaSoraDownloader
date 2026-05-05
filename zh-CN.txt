@@ -46,6 +46,7 @@ file_error=[{current}/{total}] 错误: {file} - {error}
 download_completed=下载完成!
 download_success=下载完成! {success}/{total} 个文件下载成功。
 file_download_error=下载 {file} 时出错: {error}
+active_downloads=当前下载线程数
 
 # 更新摘要窗口
 update_summary=更新摘要 - {server}

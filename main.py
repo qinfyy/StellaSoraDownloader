@@ -24,6 +24,9 @@ SERVERS = {
 
 LAUNCHER_VERSION = "1.6.0"
 
+# 默认并发下载数
+MAX_CONCURRENT_DOWNLOADS = 4
+
 
 def create_server_size_folder(server_name, total_size_kb):
     """서버별 폴더 안에 용량(KB) 폴더를 생성하고 경로를 반환"""
@@ -616,102 +619,110 @@ class FileDownloaderGUI:
         self.start_download(self.manifest.get("file", []), download_dir)
 
     def start_download(self, file_entries, download_dir):
-        # 다운로드 진행 상황을 보여주는 새 창 생성
+        # 다운로드 진행 상황을 보여주는 새 창 생성 (크기 조정)
         self.download_window = tk.Toplevel(self.root)
         self.download_window.title(t("download_progress"))
-        self.download_window.geometry("600x400")
+        self.download_window.geometry("550x400")
         self.download_window.resizable(False, False)
 
         # 진행 상황 프레임
         progress_frame = ttk.Frame(self.download_window)
         progress_frame.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
 
-        # 전체 진행률
+        # 总进度条
         ttk.Label(progress_frame, text=t("overall_progress"), font=("Arial", 12, "bold")).pack(anchor=tk.W)
 
-        self.overall_progress = ttk.Progressbar(progress_frame, length=500, mode='determinate')
+        self.overall_progress = ttk.Progressbar(progress_frame, length=450, mode='determinate')
         self.overall_progress.pack(fill=tk.X, pady=5)
 
         self.overall_label = ttk.Label(progress_frame, text=format_text("files_progress", current=0, total=0))
         self.overall_label.pack(anchor=tk.W)
 
-        # 현재 다운로드 중인 파일
-        ttk.Label(progress_frame, text=t("current_file"), font=("Arial", 10, "bold")).pack(anchor=tk.W, pady=(20, 5))
+        # 当前下载的文件名显示
+        self.current_file_label = ttk.Label(progress_frame, text=t("preparing"), wraplength=500)
+        self.current_file_label.pack(anchor=tk.W, pady=(15, 5))
 
-        self.current_file_label = ttk.Label(progress_frame, text=t("preparing"), wraplength=550)
-        self.current_file_label.pack(anchor=tk.W)
+        # 速度显示
+        self.speed_label = ttk.Label(progress_frame, text=format_text("download_speed", speed=0))
+        self.speed_label.pack(anchor=tk.W)
 
-        self.current_progress = ttk.Progressbar(progress_frame, length=500, mode='determinate')
-        self.current_progress.pack(fill=tk.X, pady=5)
+        # 活跃下载任务显示
+        self.active_tasks_label = ttk.Label(progress_frame, text=t("active_downloads") + ": 0", font=("Arial", 9))
+        self.active_tasks_label.pack(anchor=tk.W, pady=(5, 0))
 
-        self.current_speed_label = ttk.Label(progress_frame, text=format_text("download_speed", speed=0))
-        self.current_speed_label.pack(anchor=tk.W)
-
-        # 로그 텍스트
-        ttk.Label(progress_frame, text=t("download_log"), font=("Arial", 10, "bold")).pack(anchor=tk.W, pady=(20, 5))
+        # 日志文本框
+        ttk.Label(progress_frame, text=t("download_log"), font=("Arial", 10, "bold")).pack(anchor=tk.W, pady=(15, 5))
 
         log_frame = ttk.Frame(progress_frame)
         log_frame.pack(fill=tk.BOTH, expand=True)
 
-        self.log_text = tk.Text(log_frame, height=8, wrap=tk.WORD)
+        self.log_text = tk.Text(log_frame, height=10, wrap=tk.WORD)
         log_scrollbar = ttk.Scrollbar(log_frame, orient=tk.VERTICAL, command=self.log_text.yview)
         self.log_text.configure(yscrollcommand=log_scrollbar.set)
 
         self.log_text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         log_scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
 
-        # 保存下载参数并在后台线程中启动下载
+        # 启动多线程下载
         self.download_file_entries = file_entries
         self.download_dir = download_dir
+
+        # 统计信息
+        self.completed_count = 0
+        self.completed_size = 0
+        self.total_size = sum(int(f.get("size", 0)) for f in file_entries)
+
+        # 活跃下载任务计数器
+        self.active_downloads = 0
+        self.active_lock = threading.Lock()
+
+        # 启动下载
         self.download_thread = threading.Thread(target=self._download_worker, daemon=True)
         self.download_thread.start()
 
     def _download_worker(self):
-        """后台下载工作线程"""
+        """后台多线程下载工作线程"""
         try:
-            self.download_files(self.download_file_entries, self.download_dir)
+            # 使用线程池并发下载多个文件
+            with concurrent.futures.ThreadPoolExecutor(max_workers=MAX_CONCURRENT_DOWNLOADS) as executor:
+                futures = {}
+                for entry in self.download_file_entries:
+                    future = executor.submit(
+                        self._download_single_file_threaded,
+                        entry, self.download_dir
+                    )
+                    futures[future] = entry
+
+                for future in concurrent.futures.as_completed(futures):
+                    entry = futures[future]
+                    try:
+                        success = future.result()
+                        if success:
+                            self.root.after(0, lambda e=entry: self._on_file_completed(e, True))
+                        else:
+                            self.root.after(0, lambda e=entry: self._on_file_completed(e, False))
+                    except Exception as e:
+                        self.root.after(0, lambda e=entry, err=str(e): self._on_file_error(e, err))
+
+            # 所有下载完成
+            self.root.after(0, lambda: self.log_message(t("download_completed")))
+            self.root.after(0, lambda: messagebox.showinfo(t("success"),
+                format_text("download_success_msg", count=len(self.download_file_entries), dir=self.download_dir)))
+
         except Exception as e:
-            self.root.after(0, lambda: self.log_message(format_text("download_failed", error=str(e))))
             self.root.after(0, lambda: messagebox.showerror(t("error"), format_text("download_failed", error=str(e))))
 
-    def download_files(self, file_entries, download_dir):
-        self.log_message(format_text("starting_download", count=len(file_entries), dir=download_dir))
-
-        # 在主线程中更新UI控件属性
-        self.root.after(0, lambda: self.overall_progress.configure(maximum=len(file_entries)))
-        self.root.after(0, lambda: self.overall_progress.configure(value=0))
-
-        completed_files = 0
-
-        for i, file_entry in enumerate(file_entries):
-            file_path = file_entry.get("path", "")
-            self.root.after(0, lambda f=file_path: self.current_file_label.config(text=format_text("downloading", file=f)))
-            self.root.after(0, lambda f=file_path, idx=i+1, total=len(file_entries): self.log_message(format_text("starting_file", current=idx, total=total, file=f)))
-
-            try:
-                # 在线程中调用下载函数（该函数内部会通过after更新UI）
-                success = self.download_single_file(file_entry, download_dir)
-
-                if success:
-                    completed_files += 1
-                    self.root.after(0, lambda f=file_path, idx=i+1, total=len(file_entries): self.log_message(format_text("completed_file", current=idx, total=total, file=f)))
-                else:
-                    self.root.after(0, lambda f=file_path, idx=i+1, total=len(file_entries): self.log_message(format_text("failed_file", current=idx, total=total, file=f)))
-
-            except Exception as e:
-                self.root.after(0, lambda f=file_path, idx=i+1, total=len(file_entries), err=str(e): self.log_message(format_text("file_error", current=idx, total=total, file=f, error=err)))
-
-            # 更新整体进度
-            self.root.after(0, lambda val=i+1: self.overall_progress.configure(value=val))
-            self.root.after(0, lambda cur=i+1, total=len(file_entries): self.overall_label.config(text=format_text("files_progress", current=cur, total=total)))
-
-        self.root.after(0, lambda: self.log_message(format_text("download_success", success=completed_files, total=len(file_entries))))
-        self.root.after(0, lambda: self.current_file_label.config(text=t("download_completed")))
-
-    def download_single_file(self, file_entry, download_dir):
+    def _download_single_file_threaded(self, file_entry, download_dir):
+        """线程中下载单个文件，返回是否成功"""
         url = self.server_pkg_url + self.source + file_entry["path"]
         local_path = os.path.join(download_dir, file_entry["path"].lstrip("/"))
         os.makedirs(os.path.dirname(local_path), exist_ok=True)
+
+        # 增加活跃计数
+        with self.active_lock:
+            self.active_downloads += 1
+            self.root.after(0, lambda: self.active_tasks_label.config(
+                text=t("active_downloads") + f": {self.active_downloads}"))
 
         try:
             r = requests.get(url, stream=True, verify=False, timeout=30)
@@ -720,13 +731,9 @@ class FileDownloaderGUI:
             total_size = int(file_entry.get("size", 0)) or None
             downloaded_size = 0
 
-            # 在主线程中设置进度条最大值
-            if total_size:
-                self.root.after(0, lambda: self.current_progress.configure(maximum=total_size))
-            else:
-                self.root.after(0, lambda: self.current_progress.configure(maximum=100))
-
-            self.root.after(0, lambda: self.current_progress.configure(value=0))
+            # 更新当前文件显示
+            self.root.after(0, lambda p=file_entry["path"]: self.current_file_label.config(
+                text=format_text("downloading", file=os.path.basename(p))))
 
             start_time = time.time()
             with open(local_path, "wb") as f:
@@ -735,25 +742,62 @@ class FileDownloaderGUI:
                         f.write(chunk)
                         downloaded_size += len(chunk)
 
-                        # 更新当前文件进度和速度（使用after）
-                        if total_size:
-                            def update_progress():
-                                self.current_progress['value'] = downloaded_size
-                                elapsed = time.time() - start_time
-                                speed_mb = (downloaded_size / (1024 * 1024)) / max(1, elapsed)
-                                self.current_speed_label.config(text=format_text("download_speed", speed=speed_mb))
-                            self.root.after(0, update_progress)
+                        # 更新速度
+                        elapsed = time.time() - start_time
+                        if elapsed > 0.5:  # 限制更新频率
+                            speed_mb = (downloaded_size / (1024 * 1024)) / elapsed
+                            self.root.after(0, lambda s=speed_mb: self.speed_label.config(
+                                text=format_text("download_speed", speed=s)))
+                            start_time = time.time()
+                            downloaded_size = 0
 
             return True
 
         except Exception as e:
-            self.root.after(0, lambda: self.log_message(format_text("file_download_error", file=file_entry['path'], error=str(e))))
+            self.root.after(0, lambda p=file_entry["path"], err=str(e): self.log_message(
+                format_text("file_download_error", file=p, error=err)))
             return False
+
+        finally:
+            # 减少活跃计数
+            with self.active_lock:
+                self.active_downloads -= 1
+                self.root.after(0, lambda: self.active_tasks_label.config(
+                    text=t("active_downloads") + f": {self.active_downloads}"))
+
+    def _on_file_completed(self, file_entry, success):
+        """文件下载完成回调"""
+        if success:
+            self.completed_count += 1
+            file_size = int(file_entry.get("size", 0))
+            self.completed_size += file_size
+
+            # 更新总进度条
+            if self.total_size > 0:
+                overall_percent = self.completed_size * 100 / self.total_size
+                self.overall_progress['value'] = overall_percent
+                self.overall_label.config(text=format_text("files_progress",
+                    current=self.completed_count, total=len(self.download_file_entries)))
+
+            self.log_message(format_text("completed_file", current=self.completed_count,
+                total=len(self.download_file_entries), file=file_entry["path"]))
+        else:
+            self.log_message(format_text("failed_file", current=self.completed_count + 1,
+                total=len(self.download_file_entries), file=file_entry["path"]))
+
+        # 更新当前文件显示
+        if self.completed_count >= len(self.download_file_entries):
+            self.root.after(0, lambda: self.current_file_label.config(text=t("download_completed")))
+            self.root.after(0, lambda: self.speed_label.config(text=format_text("download_speed", speed=0)))
+
+    def _on_file_error(self, file_entry, error):
+        """文件下载错误回调"""
+        self.log_message(format_text("file_error", current=self.completed_count + 1,
+            total=len(self.download_file_entries), file=file_entry["path"], error=error))
 
     def log_message(self, message):
         timestamp = time.strftime("%H:%M:%S")
         log_entry = f"[{timestamp}] {message}\n"
-        # 由于log_message可能被后台线程调用，必须通过after执行UI操作
         self.root.after(0, lambda: self._append_log(log_entry))
 
     def _append_log(self, log_entry):
